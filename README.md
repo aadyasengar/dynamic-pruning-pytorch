@@ -1,52 +1,94 @@
-# Self-Pruning Neural Network for CIFAR-10
+# Dynamic Weight Pruning with Learnable Gating in PyTorch
 
-A professional implementation of a dynamically pruning Feed-Forward Neural Network using learnable gating mechanisms and L1 regularization in PyTorch.
+[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-EE4C2C.svg)](https://pytorch.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
+A professional implementation of **Self-Pruning Neural Networks** for CIFAR-10 classification. This project uses learnable gating mechanisms and L1 regularization to dynamically remove redundant connections during training, optimizing for both accuracy and model sparsity.
+
+---
 
 ## 🚀 Overview
 
-This project demonstrates **Dynamic Weight Pruning**, a technique where a neural network learns to identify and disconnect unnecessary weights during training. Unlike static pruning (which happens post-training), this model optimizes for both accuracy and model size (sparsity) simultaneously.
+This repository demonstrates **Dynamic Weight Pruning**, where a network learns which weights are essential for the task and "turns off" the rest. Unlike post-training pruning, this method integrates pruning into the optimization loop, allowing the model to adapt its architecture in real-time.
+
+### Key Features
+- **Custom Pruning Layers**: Implementation of `PrunableLinear` with learnable gate scores.
+- **End-to-End Pipeline**: Full training, validation, and visualization suite for CIFAR-10.
+- **Sparsity Analysis**: Automated generation of histograms and trend plots.
+- **Comparative Experiments**: Pre-configured experiments ranging from baseline (no pruning) to aggressive sparsity.
+
+---
 
 ## 🧠 Core Mechanism
 
-### 1. PrunableLinear Layer
-The network uses a custom `PrunableLinear` layer. In addition to standard `weight` and `bias`, it introduces a learnable `gate_scores` tensor.
+### 1. The PrunableLinear Layer
+Each linear layer is wrapped with a gating tensor $S_{gate}$ of the same shape as the weights. The active weight used in the forward pass is:
+$$ W_{active} = W \odot \sigma(S_{gate}) $$
+Where $\sigma$ is the sigmoid function. This makes the "existence" of a connection a differentiable parameter.
 
-*   **Forward Pass**: The weights are multiplied by the sigmoid of the gate scores:
-    $$ W_{active} = W \odot \sigma(S_{gate}) $$
-*   **Significance**: This allows the gradient to flow through both the weight values and the "importance" of each connection.
+### 2. Regularized Loss Function
+To force the network to prune, we penalize the magnitude of the gates using an L1 penalty:
+$$ \text{Total Loss} = \mathcal{L}_{CrossEntropy} + \lambda \sum_{i,j} |\sigma(S_{gate, ij})| $$
+- **$\lambda = 0$**: Standard Dense Network.
+- **Low $\lambda$**: Removes noise and redundant paths (often improves generalization).
+- **High $\lambda$**: Forces extreme sparsity for compressed model deployment.
 
-### 2. Sparsity via L1 Regularization
-To encourage the network to remove connections, we add an L1 penalty on the gate values to the standard Cross-Entropy loss:
-$$ Loss = \mathcal{L}_{CE} + \lambda \sum |\sigma(S_{gate})| $$
+---
 
-By minimizing the sum of gate values, the optimizer is forced to push unimportant gates toward zero, effectively "pruning" the corresponding weights.
+## 📊 Results Summary
 
-## 📊 Training Setup
-- **Dataset**: CIFAR-10 (32x32 color images, 10 classes)
-- **Model**: MLP with 2 hidden layers (512 and 256 neurons)
-- **Optimizer**: Adam ($LR=0.001$)
-- **Scheduler**: StepLR (decaying by 0.1 every 10 epochs)
-- **Epochs**: 20 per experiment
+| Lambda ($\lambda$) | Max Test Accuracy | Final Sparsity (%) | Description |
+| :--- | :--- | :--- | :--- |
+| **0.0** | ~53% | 0.00% | Baseline |
+| **1e-2** | ~52% | ~15% | Efficient (Slightly Pruned) |
+| **5e-1** | ~45% | ~85% | Ultra-Compressed |
 
-## 📈 Experiments & Results
+---
 
-| Lambda ($\lambda$) | Max Test Accuracy | Final Sparsity (%) |
-| :--- | :--- | :--- |
-| 0.0 (Baseline) | ~53% | 0.00% |
-| 1e-2 (Soft Pruning) | ~52% | ~15% |
-| 5e-1 (Aggressive) | ~45% | ~85% |
+## 🛠️ Getting Started
 
-### Key Observations
-*   **The Sparsity-Accuracy Trade-off**: As $\lambda$ increases, the network becomes smaller (more sparse) but performance gradually degrades after a certain threshold.
-*   **Self-Healing**: Up to a certain point, the network can maintain accuracy even with 30-40% connections removed by redistributing information to more important paths.
+### Prerequisites
+- Python 3.8+
+- PyTorch
+- Matplotlib, tqdm
 
-## 🛠️ Instructions to Run
-1. Install dependencies:
-   ```bash
-   pip install torch torchvision matplotlib tqdm
-   ```
-2. Execute the experiment suite:
-   ```bash
-   python main.py
-   ```
-3. View results in the `plots/` directory.
+### Installation
+```bash
+git clone https://github.com/aadyasengar/dynamic-pruning-pytorch.git
+cd dynamic-pruning-pytorch
+pip install torch torchvision matplotlib tqdm
+```
+
+### Running Experiments
+Execute the main suite to run all pre-configured experiments and generate plots:
+```bash
+python main.py
+```
+
+---
+
+## 📁 Repository Structure
+
+```text
+├── dataset.py      # CIFAR-10 loading and augmentation
+├── engine.py       # Training and validation loops
+├── layers.py       # Custom PrunableLinear implementation
+├── model.py        # MLP architecture using prunable layers
+├── visualize.py    # Plotting utilities for sparsity and trends
+├── main.py         # Experiment runner and entry point
+└── plots/          # Generated visualizations (created after run)
+```
+
+---
+
+## 📈 Visualizations
+The script automatically generates several plots in the `plots/` directory:
+- `trends_lambda_X.png`: Accuracy and Loss trends over time.
+- `gate_dist_lambda_X.png`: Histogram showing the distribution of gate values (tending towards 0 or 1).
+- `acc_vs_sparsity_final.png`: A final comparison of all experiments.
+
+---
+
+## 📜 License
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
